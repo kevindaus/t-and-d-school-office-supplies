@@ -1,0 +1,136 @@
+---
+import Layout from '../layouts/Layout.astro';
+import Icon from '../components/Icon.astro';
+import { site } from '../data/site';
+
+// Only details that have been filled in (in src/data/site.ts) are shown.
+const details = [
+  site.phone && { icon: 'phone', label: 'Phone', value: site.phone, href: `tel:${site.phone.replace(/\s+/g, '')}` },
+  site.email && { icon: 'mail', label: 'Email', value: site.email, href: `mailto:${site.email}` },
+  site.address && { icon: 'map-pin', label: 'Address', value: site.address },
+  site.hours && { icon: 'clock', label: 'Store hours', value: site.hours },
+].filter(Boolean) as { icon: 'phone' | 'mail' | 'map-pin' | 'clock'; label: string; value: string; href?: string }[];
+---
+
+<Layout title="Contact" description={`Contact ${site.name} on Messenger or Facebook.`}>
+  <section class="page-head ruled">
+    <div class="container head-inner">
+      <span class="eyebrow">Contact</span>
+      <h1>Talk to us</h1>
+      <p class="lead">Questions about an item, stock, or a bulk order? Messenger is the fastest way to reach us.</p>
+    </div>
+  </section>
+
+  <div class="container contact-wrap">
+    <div class="contact-grid">
+      <article class="card primary-card">
+        <span class="badge-icon messenger"><Icon name="message-circle" size={28} /></span>
+        <h2>Message us on Messenger</h2>
+        <p>Send us your questions or a list of what you need, and we'll reply with prices and availability.</p>
+        <a class="btn btn-messenger btn-lg" href={site.messengerUrl} target="_blank" rel="noopener">
+          <Icon name="message-circle" /> Open Messenger
+          <span class="visually-hidden">(opens in a new tab)</span>
+        </a>
+      </article>
+
+      <article class="card">
+        <span class="badge-icon"><Icon name="external-link" size={26} /></span>
+        <h2>Visit our Facebook page</h2>
+        <p>See our latest posts, new arrivals, and announcements.</p>
+        <a class="btn btn-outline btn-lg" href={site.facebookUrl} target="_blank" rel="noopener">
+          Go to Facebook page <Icon name="arrow-right" />
+          <span class="visually-hidden">(opens in a new tab)</span>
+        </a>
+      </article>
+    </div>
+
+    {
+      details.length > 0 && (
+        <ul class="details">
+          {details.map((d) => (
+            <li>
+              <Icon name={d.icon} size={22} />
+              <div>
+                <span class="d-label">{d.label}</span>
+                {d.href ? <a href={d.href}>{d.value}</a> : <span>{d.value}</span>}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )
+    }
+
+    <section class="quote-tip" aria-labelledby="tip-title">
+      <Icon name="clipboard-list" size={32} />
+      <div>
+        <h2 id="tip-title">Need prices for a whole list?</h2>
+        <p>Use the price list to build a quote, then send it to us on Messenger in one tap.</p>
+      </div>
+      <a class="btn btn-accent" href="/price-list">Build a quote <Icon name="arrow-right" size={18} /></a>
+    </section>
+  </div>
+</Layout>
+
+<style>
+  .page-head { border-bottom: 2px solid var(--color-text); }
+  .head-inner { padding: clamp(2.5rem, 6vw, 4rem) 0 clamp(2rem, 4vw, 3rem) clamp(2.5rem, 5vw, 3.5rem); }
+  .head-inner h1 { margin-bottom: 0.5rem; }
+
+  .contact-wrap { padding-block: 3rem 4rem; display: grid; gap: 2.5rem; }
+  .contact-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 1.5rem; }
+  .contact-grid .card { display: flex; flex-direction: column; align-items: flex-start; gap: 0.25rem; padding: 2rem; }
+  .contact-grid h2 { font-size: 1.45rem; margin-top: 0.75rem; }
+  .contact-grid p { color: var(--color-muted); }
+  .contact-grid .btn { margin-top: auto; }
+  .primary-card { background: var(--color-accent-soft); }
+  .badge-icon {
+    display: grid;
+    place-items: center;
+    width: 56px;
+    height: 56px;
+    border-radius: 14px;
+    background: var(--color-primary);
+    color: #fff;
+  }
+  .badge-icon.messenger { background: var(--color-messenger); }
+
+  .details {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 1rem;
+  }
+  .details li {
+    display: flex;
+    gap: 0.75rem;
+    padding: 1.1rem;
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius);
+    color: var(--color-primary);
+  }
+  .details div { display: grid; color: var(--color-text); }
+  .d-label { font-size: 0.85rem; color: var(--color-muted); font-weight: 700; }
+
+  .quote-tip {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    gap: 1.25rem;
+    padding: 1.5rem 1.75rem;
+    border: 2px dashed var(--color-text);
+    border-radius: var(--radius);
+    background: var(--color-surface);
+    color: var(--color-primary);
+  }
+  .quote-tip h2 { font-size: 1.25rem; margin-bottom: 0.25rem; color: var(--color-text); }
+  .quote-tip p { margin: 0; color: var(--color-muted); }
+
+  @media (max-width: 767px) {
+    .contact-grid { grid-template-columns: 1fr; }
+    .contact-grid .btn { width: 100%; }
+    .quote-tip { grid-template-columns: 1fr; }
+  }
+</style>

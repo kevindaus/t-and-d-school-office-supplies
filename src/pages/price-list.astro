@@ -1,0 +1,401 @@
+---
+import Layout from '../layouts/Layout.astro';
+import Icon from '../components/Icon.astro';
+import { categories, products } from '../data/products';
+
+const peso = new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' });
+const grouped = categories.map((c) => ({ ...c, items: products.filter((p) => p.category === c.id) }));
+---
+
+<Layout title="Price List" description="Prices for school and office supplies. Add items to your quote list and send it on Messenger.">
+  <section class="page-head ruled">
+    <div class="container head-inner">
+      <span class="eyebrow">Price list</span>
+      <h1>Build your quote</h1>
+      <p class="lead">Add items and set how many you need. When you're done, review your list and send it to us on Messenger.</p>
+    </div>
+  </section>
+
+  <div class="toolbar">
+    <div class="container toolbar-inner">
+      <div class="search">
+        <label for="search" class="visually-hidden">Search products</label>
+        <Icon name="search" size={20} class="search-icon" />
+        <input id="search" class="input search-input" type="search" placeholder="Search, e.g. bond paper" autocomplete="off" />
+      </div>
+      <nav class="chips" aria-label="Categories">
+        {grouped.map((c) => <a class="chip" href={`#${c.id}`}>{c.name}</a>)}
+      </nav>
+    </div>
+  </div>
+
+  <div class="container list-wrap">
+    <p id="search-status" class="visually-hidden" aria-live="polite"></p>
+
+    {
+      grouped.map((c) => (
+        <section class="cat" id={c.id} aria-labelledby={`${c.id}-title`} data-category>
+          <h2 id={`${c.id}-title`} class="cat-title">
+            <span class="cat-icon"><Icon name={c.icon} size={22} /></span>
+            {c.name}
+          </h2>
+          <ul class="rows">
+            {c.items.map((p) => (
+              <li class="row" data-product={p.id} data-search={`${p.name} ${p.unit} ${c.name}`.toLowerCase()}>
+                <div class="row-info">
+                  <span class="row-name">{p.name}</span>
+                  <span class="row-meta">
+                    <span class="price">{peso.format(p.price)}</span>
+                    <span class="unit">/ {p.unit}</span>
+                    <span class="in-cart" data-in-cart hidden />
+                  </span>
+                </div>
+                <div class="row-actions">
+                  <div class="stepper" role="group" aria-label={`Quantity for ${p.name}`}>
+                    <button type="button" class="stepper-btn" data-step="-1" aria-label={`Decrease quantity of ${p.name}`}>
+                      <Icon name="minus" size={18} />
+                    </button>
+                    <input class="stepper-input" type="number" inputmode="numeric" min="1" max="9999" value="1" aria-label={`Quantity of ${p.name} to add`} />
+                    <button type="button" class="stepper-btn" data-step="1" aria-label={`Increase quantity of ${p.name}`}>
+                      <Icon name="plus" size={18} />
+                    </button>
+                  </div>
+                  <button type="button" class="btn btn-primary add-btn" data-add>
+                    <Icon name="plus" size={18} /> <span>Add</span>
+                    <span class="visually-hidden"> {p.name}</span>
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))
+    }
+
+    <div class="empty" id="no-results" hidden>
+      <Icon name="search" size={40} />
+      <h2>No products match your search</h2>
+      <p>Try another word, or message us. We may still have it in stock.</p>
+      <button type="button" class="btn btn-outline" id="clear-search">Clear search</button>
+    </div>
+  </div>
+
+  <!-- Floating cart bar -->
+  <div class="cart-bar" id="cart-bar" hidden>
+    <div class="container cart-bar-inner">
+      <div class="cart-bar-summary">
+        <Icon name="shopping-cart" size={22} />
+        <span><strong data-bar-count>0 items</strong> · <span class="price" data-bar-total>₱0.00</span></span>
+      </div>
+      <button type="button" class="btn btn-accent" id="open-review">Review list <Icon name="arrow-right" size={18} /></button>
+    </div>
+  </div>
+
+  <!-- Review drawer -->
+  <dialog id="review" class="review" aria-labelledby="review-title">
+    <div class="review-head">
+      <h2 id="review-title">Review your list</h2>
+      <button type="button" class="icon-btn" id="close-review" aria-label="Close review">
+        <Icon name="x" size={22} />
+      </button>
+    </div>
+    <div class="review-body" id="review-lines"></div>
+    <div class="review-foot">
+      <div class="review-total">
+        <span>Estimated total</span>
+        <span class="price" data-review-total>₱0.00</span>
+      </div>
+      <a href="/quote" class="btn btn-primary btn-lg btn-block" id="to-quote">
+        Continue to quote <Icon name="arrow-right" />
+      </a>
+      <button type="button" class="btn btn-ghost btn-block" id="keep-browsing">Keep browsing</button>
+    </div>
+  </dialog>
+</Layout>
+
+<script>
+  import {
+    addItem,
+    bindLineControls,
+    escapeHtml,
+    getCart,
+    getTotals,
+    lineControls,
+    onCartChange,
+    peso,
+  } from '../scripts/cart';
+
+  const clampQty = (n: number) => Math.min(9999, Math.max(1, Math.floor(n) || 1));
+
+  // Row steppers and "Add" buttons
+  document.querySelectorAll<HTMLLIElement>('[data-product]').forEach((row) => {
+    const id = row.dataset.product!;
+    const input = row.querySelector<HTMLInputElement>('.stepper-input')!;
+    const addBtn = row.querySelector<HTMLButtonElement>('[data-add]')!;
+    const label = addBtn.querySelector('span:not(.visually-hidden)')!;
+    let timer: number | undefined;
+
+    row.querySelectorAll<HTMLButtonElement>('[data-step]').forEach((b) =>
+      b.addEventListener('click', () => {
+        input.value = String(clampQty(Number(input.value) + Number(b.dataset.step)));
+      }),
+    );
+    input.addEventListener('change', () => (input.value = String(clampQty(Number(input.value)))));
+
+    addBtn.addEventListener('click', () => {
+      addItem(id, clampQty(Number(input.value)));
+      input.value = '1';
+      label.textContent = 'Added';
+      addBtn.classList.add('added');
+      clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        label.textContent = 'Add';
+        addBtn.classList.remove('added');
+      }, 1200);
+    });
+  });
+
+  // Show "N in list" per row, and the cart bar
+  const bar = document.getElementById('cart-bar')!;
+  const barCount = bar.querySelector('[data-bar-count]')!;
+  const barTotal = bar.querySelector('[data-bar-total]')!;
+  const reviewLines = document.getElementById('review-lines')!;
+  const reviewTotal = document.querySelector('[data-review-total]')!;
+  const toQuote = document.getElementById('to-quote') as HTMLAnchorElement;
+  const dialog = document.getElementById('review') as HTMLDialogElement;
+
+  function render() {
+    const cart = getCart();
+    const { lines, count, total } = getTotals(cart);
+
+    document.querySelectorAll<HTMLLIElement>('[data-product]').forEach((row) => {
+      const badge = row.querySelector<HTMLElement>('[data-in-cart]')!;
+      const qty = cart[row.dataset.product!] || 0;
+      badge.hidden = qty === 0;
+      badge.textContent = qty ? `${qty} in list` : '';
+    });
+
+    bar.hidden = count === 0;
+    document.body.classList.toggle('has-cart-bar', count > 0);
+    barCount.textContent = `${count} ${count === 1 ? 'item' : 'items'}`;
+    barTotal.textContent = peso.format(total);
+
+    reviewTotal.textContent = peso.format(total);
+    toQuote.setAttribute('aria-disabled', String(count === 0));
+    reviewLines.innerHTML = lines.length
+      ? `<ul class="review-list">${lines
+          .map(
+            (l) => `<li class="review-line">
+              <div class="review-info">
+                <span class="row-name">${escapeHtml(l.product.name)}</span>
+                <span class="row-meta">${peso.format(l.product.price)} / ${escapeHtml(l.product.unit)} · <strong class="price">${peso.format(l.subtotal)}</strong></span>
+              </div>
+              <div class="review-controls">${lineControls(l)}</div>
+            </li>`,
+          )
+          .join('')}</ul>`
+      : `<div class="empty"><p><strong>Your list is empty.</strong></p><p>Add items from the price list to build your quote.</p></div>`;
+  }
+  onCartChange(render);
+  bindLineControls(reviewLines);
+
+  // Review drawer
+  document.getElementById('open-review')!.addEventListener('click', () => dialog.showModal());
+  document.getElementById('close-review')!.addEventListener('click', () => dialog.close());
+  document.getElementById('keep-browsing')!.addEventListener('click', () => dialog.close());
+  dialog.addEventListener('click', (e) => {
+    if (e.target === dialog) dialog.close(); // backdrop click
+  });
+
+  // Search
+  const search = document.getElementById('search') as HTMLInputElement;
+  const status = document.getElementById('search-status')!;
+  const noResults = document.getElementById('no-results')!;
+  let debounce: number | undefined;
+  function applySearch() {
+    const q = search.value.trim().toLowerCase();
+    let shown = 0;
+    document.querySelectorAll<HTMLElement>('[data-category]').forEach((sec) => {
+      let secShown = 0;
+      sec.querySelectorAll<HTMLElement>('[data-product]').forEach((row) => {
+        const match = !q || row.dataset.search!.includes(q);
+        row.hidden = !match;
+        if (match) secShown++;
+      });
+      sec.hidden = secShown === 0;
+      shown += secShown;
+    });
+    noResults.hidden = shown > 0;
+    status.textContent = q ? `${shown} products found` : '';
+  }
+  search.addEventListener('input', () => {
+    clearTimeout(debounce);
+    debounce = window.setTimeout(applySearch, 150);
+  });
+  document.getElementById('clear-search')!.addEventListener('click', () => {
+    search.value = '';
+    applySearch();
+    search.focus();
+  });
+</script>
+
+<style>
+  .page-head { border-bottom: 2px solid var(--color-text); }
+  .head-inner { padding: clamp(2.5rem, 6vw, 4rem) 0 clamp(2rem, 4vw, 3rem) clamp(2.5rem, 5vw, 3.5rem); }
+  .head-inner h1 { margin-bottom: 0.5rem; }
+
+  .toolbar {
+    position: sticky;
+    top: var(--header-h);
+    z-index: var(--z-sticky);
+    background: var(--color-bg);
+    border-bottom: 1px solid var(--color-border);
+    padding-block: 0.75rem;
+  }
+  .toolbar-inner { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; }
+  .search { position: relative; flex: 1 1 260px; max-width: 380px; }
+  .search :global(.search-icon) { position: absolute; left: 0.9rem; top: 50%; transform: translateY(-50%); color: var(--color-muted); pointer-events: none; }
+  .search-input { padding-left: 2.6rem; border-radius: 999px; }
+  .chips { display: flex; gap: 0.5rem; overflow-x: auto; scrollbar-width: none; flex: 1 1 auto; padding-block: 2px; }
+  .chips::-webkit-scrollbar { display: none; }
+  .chip {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 0.4rem 1rem;
+    border: 2px solid var(--color-text);
+    border-radius: 999px;
+    background: var(--color-surface);
+    color: var(--color-text);
+    font-weight: 700;
+    font-size: 0.9rem;
+    text-decoration: none;
+    transition: background-color var(--dur) var(--ease-out);
+  }
+  .chip:hover { background: var(--color-accent); }
+
+  .list-wrap { padding-block: 2rem 4rem; display: grid; gap: 2.5rem; }
+  .cat { scroll-margin-top: calc(var(--header-h) + 90px); }
+  .cat[hidden] { display: none; }
+  .cat-title { display: flex; align-items: center; gap: 0.75rem; font-size: 1.5rem; }
+  .cat-icon {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 10px;
+    background: var(--color-primary);
+    color: #fff;
+  }
+
+  .rows {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    background: var(--color-surface);
+    border: 2px solid var(--color-text);
+    border-radius: var(--radius);
+    overflow: hidden;
+  }
+  .row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.85rem 1.25rem;
+    border-top: 1px solid var(--color-border);
+    transition: background-color var(--dur) var(--ease-out);
+  }
+  .row:first-child { border-top: 0; }
+  .row:hover { background: #fffdf0; }
+  .row[hidden] { display: none; }
+  .row-info { display: grid; gap: 0.15rem; min-width: 0; }
+  .row-name { font-weight: 700; }
+  .row-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; color: var(--color-muted); font-size: 0.95rem; }
+  .row-meta .price { color: var(--color-text); }
+  .in-cart {
+    margin-left: 0.35rem;
+    padding: 0.1rem 0.55rem;
+    border-radius: 999px;
+    background: #dcfce7;
+    color: var(--color-success);
+    font-weight: 700;
+    font-size: 0.8rem;
+  }
+  .in-cart[hidden] { display: none; }
+  .row-actions { display: flex; align-items: center; gap: 0.5rem; flex: none; }
+  .add-btn { min-width: 104px; }
+  .add-btn.added { background: var(--color-success); }
+
+  @media (max-width: 640px) {
+    .row { flex-direction: column; align-items: stretch; gap: 0.75rem; }
+    .row-actions { justify-content: space-between; }
+    .add-btn { flex: 1; }
+  }
+
+  /* Cart bar */
+  .cart-bar {
+    position: fixed;
+    inset: auto 0 0 0;
+    z-index: var(--z-bar);
+    background: var(--color-text);
+    color: #fff;
+    padding-block: 0.75rem calc(0.75rem + env(safe-area-inset-bottom));
+    animation: slide-up 250ms var(--ease-out);
+  }
+  .cart-bar[hidden] { display: none; }
+  :global(body.has-cart-bar) .list-wrap { padding-bottom: 7rem; }
+  .cart-bar-inner { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+  .cart-bar-summary { display: flex; align-items: center; gap: 0.6rem; }
+  @keyframes slide-up { from { transform: translateY(100%); } to { transform: translateY(0); } }
+
+  /* Review drawer */
+  .review {
+    margin: 0 0 0 auto;
+    height: 100dvh;
+    max-height: 100dvh;
+    width: min(100%, 460px);
+    padding: 0;
+    border: 0;
+    border-left: 2px solid var(--color-text);
+    background: var(--color-bg);
+    color: var(--color-text);
+    flex-direction: column;
+  }
+  .review[open] { display: flex; animation: slide-in 250ms var(--ease-out); }
+  .review::backdrop { background: rgb(15 23 42 / 0.5); }
+  @keyframes slide-in { from { transform: translateX(100%); } to { transform: translateX(0); } }
+  .review-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 1rem 1.25rem;
+    border-bottom: 2px solid var(--color-text);
+    background: var(--color-surface);
+  }
+  .review-head h2 { margin: 0; font-size: 1.35rem; }
+  .review-body { flex: 1; overflow-y: auto; padding: 1rem 1.25rem; }
+  .review-body :global(.review-list) { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.75rem; }
+  .review-body :global(.review-line) {
+    display: grid;
+    gap: 0.6rem;
+    padding: 0.9rem 1rem;
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+  }
+  .review-body :global(.review-info) { display: grid; gap: 0.15rem; }
+  .review-body :global(.row-name) { font-weight: 700; }
+  .review-body :global(.row-meta) { color: var(--color-muted); font-size: 0.95rem; }
+  .review-body :global(.row-meta .price) { color: var(--color-text); }
+  .review-body :global(.review-controls) { display: flex; align-items: center; justify-content: space-between; }
+  .review-foot {
+    padding: 1rem 1.25rem calc(1rem + env(safe-area-inset-bottom));
+    border-top: 2px solid var(--color-text);
+    background: var(--color-surface);
+    display: grid;
+    gap: 0.5rem;
+  }
+  .review-total { display: flex; justify-content: space-between; font-size: 1.15rem; font-weight: 700; margin-bottom: 0.25rem; }
+</style>

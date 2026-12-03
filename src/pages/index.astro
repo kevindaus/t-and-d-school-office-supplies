@@ -1,16 +1,314 @@
 ---
+import { Image, getImage } from 'astro:assets';
+import Layout from '../layouts/Layout.astro';
+import logo from '../assets/logo.png';
+import Icon from '../components/Icon.astro';
+import { categories, products } from '../data/products';
+import { site } from '../data/site';
+
+// Small copy of the logo for the faint repeating monogram pattern behind the hero
+const pattern = await getImage({ src: logo, width: 120, format: 'webp' });
+
+const counts = Object.fromEntries(categories.map((c) => [c.id, products.filter((p) => p.category === c.id).length]));
+
+const steps = [
+  { icon: 'list-checks', title: 'Pick your items', text: 'Browse the price list and add what you need, in any quantity.' },
+  { icon: 'clipboard-list', title: 'Review your quote', text: 'Check your items, adjust quantities, and see the estimated total.' },
+  { icon: 'send', title: 'Send on Messenger', text: 'Send the list to us on Messenger and we will confirm stock and the final price.' },
+] as const;
 ---
 
-<html lang="en">
-	<head>
-		<meta charset="utf-8" />
-		<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-		<link rel="icon" href="/favicon.ico" />
-		<meta name="viewport" content="width=device-width" />
-		<meta name="generator" content={Astro.generator} />
-		<title>Astro</title>
-	</head>
-	<body>
-		<h1>Astro</h1>
-	</body>
-</html>
+<Layout>
+  <section class="hero" style={`--monogram: url(${pattern.src})`}>
+    <div class="container hero-inner">
+      <div class="hero-copy">
+        <span class="eyebrow">School &amp; office supplies</span>
+        <h1>Everything on your <mark>supply list</mark>, in one quote.</h1>
+        <p class="lead">
+          Pick the paper, pens, notebooks and office items you need, then send the list to us on Messenger. No account or payment needed online.
+        </p>
+        <div class="hero-actions">
+          <a class="btn btn-primary btn-lg" href="/price-list">
+            Browse price list <Icon name="arrow-right" />
+          </a>
+          <a class="btn btn-outline btn-lg" href={site.messengerUrl} target="_blank" rel="noopener">
+            <Icon name="message-circle" /> Message us
+            <span class="visually-hidden">(opens Messenger in a new tab)</span>
+          </a>
+        </div>
+      </div>
+
+      <div class="hero-visual">
+        <Image
+          src={logo}
+          alt="T&D School and Office Supplies logo"
+          class="hero-logo"
+          widths={[280, 420, 560, 840]}
+          sizes="(max-width: 480px) 220px, (max-width: 900px) 320px, 420px"
+          loading="eager"
+          fetchpriority="high"
+        />
+        <div class="sticky-note" aria-hidden="true">
+          <p class="note-title">Supply list</p>
+          <ul>
+            <li><Icon name="check" size={16} /> Bond paper ×2</li>
+            <li><Icon name="check" size={16} /> Ballpens ×12</li>
+            <li><Icon name="check" size={16} /> Notebooks ×5</li>
+          </ul>
+        </div>
+        <div class="block block-blue" aria-hidden="true"><Icon name="pencil" size={34} /></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" aria-labelledby="how-title">
+    <div class="container">
+      <span class="eyebrow">How it works</span>
+      <h2 id="how-title">Get a quote in three steps</h2>
+      <ol class="steps">
+        {
+          steps.map((s, i) => (
+            <li class="step card">
+              <span class="step-num">{i + 1}</span>
+              <Icon name={s.icon} size={28} class="step-icon" />
+              <h3>{s.title}</h3>
+              <p>{s.text}</p>
+            </li>
+          ))
+        }
+      </ol>
+    </div>
+  </section>
+
+  <section class="section categories-section" aria-labelledby="cat-title">
+    <div class="container">
+      <div class="section-head">
+        <div>
+          <span class="eyebrow">Shop by category</span>
+          <h2 id="cat-title">What we carry</h2>
+        </div>
+        <a class="btn btn-ghost" href="/price-list">See full price list <Icon name="arrow-right" size={18} /></a>
+      </div>
+      <ul class="cat-grid">
+        {
+          categories.map((c) => (
+            <li>
+              <a class="cat-card" href={`/price-list#${c.id}`}>
+                <span class="cat-icon"><Icon name={c.icon} size={26} /></span>
+                <span class="cat-name">{c.name}</span>
+                <span class="cat-blurb">{c.blurb}</span>
+                <span class="cat-count">{counts[c.id]} items</span>
+              </a>
+            </li>
+          ))
+        }
+      </ul>
+    </div>
+  </section>
+
+  <section class="section" aria-labelledby="bulk-title">
+    <div class="container">
+      <div class="cta-band">
+        <div class="cta-icons" aria-hidden="true">
+          <Icon name="school" size={36} />
+          <Icon name="building" size={36} />
+        </div>
+        <div class="cta-copy">
+          <h2 id="bulk-title">Ordering for a class, school, or office?</h2>
+          <p>Build the whole list in one quote and send it to us. We can confirm availability and pricing for larger orders.</p>
+        </div>
+        <a class="btn btn-accent btn-lg" href="/price-list">Start a quote <Icon name="arrow-right" /></a>
+      </div>
+    </div>
+  </section>
+</Layout>
+
+<style>
+  .hero {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    background: #f4f4f2;
+    border-bottom: 2px solid var(--color-text);
+  }
+  /* Faint repeating T&D monogram, echoing the brand artwork */
+  .hero::before {
+    content: '';
+    position: absolute;
+    inset: -40px;
+    z-index: -1;
+    background-image: var(--monogram);
+    background-size: 120px auto;
+    background-repeat: repeat;
+    background-position: 0 0;
+    filter: grayscale(1);
+    opacity: 0.07;
+    transform: rotate(-8deg);
+  }
+  /* Soft fade so the pattern never fights the headline */
+  .hero::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: linear-gradient(90deg, #f4f4f2 0%, rgb(244 244 242 / 0.85) 45%, rgb(244 244 242 / 0) 100%);
+  }
+  .hero-inner {
+    display: grid;
+    grid-template-columns: 1.15fr 1fr;
+    align-items: center;
+    gap: 3rem;
+    padding-block: clamp(3rem, 7vw, 5.5rem);
+  }
+  mark {
+    background: linear-gradient(transparent 55%, var(--color-accent) 55%);
+    color: inherit;
+    padding: 0 0.1em;
+  }
+  .hero-actions { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-top: 1.75rem; }
+
+  .hero-visual {
+    position: relative;
+    justify-self: center;
+    width: min(100%, 420px);
+    padding: 0 0 4.5rem 2.5rem;
+  }
+  .hero-visual :global(.hero-logo) {
+    display: block;
+    width: 100%;
+    height: auto;
+    filter: drop-shadow(8px 10px 0 rgb(15 23 42 / 0.9));
+    animation: logo-in 450ms var(--ease-out) both;
+  }
+  @keyframes logo-in {
+    from { opacity: 0; transform: translateY(12px) scale(0.97); }
+    to { opacity: 1; transform: none; }
+  }
+  .sticky-note {
+    position: absolute;
+    left: -1rem;
+    bottom: 0;
+    background: var(--color-accent);
+    border: 2px solid var(--color-text);
+    box-shadow: var(--shadow-block);
+    padding: 1rem 1.25rem;
+    width: 210px;
+    font-weight: 700;
+    font-size: 0.95rem;
+    transform: rotate(-4deg);
+  }
+  .note-title { font-family: var(--font-heading); font-size: 1.15rem; margin-bottom: 0.4rem; }
+  .sticky-note ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.3rem; }
+  .sticky-note li { display: flex; align-items: center; gap: 0.5rem; }
+  .block {
+    position: absolute;
+    display: grid;
+    place-items: center;
+    border: 2px solid var(--color-text);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-block);
+  }
+  .block-blue {
+    width: 84px;
+    height: 84px;
+    right: -0.5rem;
+    bottom: 1.25rem;
+    background: var(--color-primary);
+    color: #fff;
+    transform: rotate(8deg);
+  }
+
+  .steps {
+    list-style: none;
+    padding: 0;
+    margin: 2rem 0 0;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 1.5rem;
+  }
+  .step { position: relative; padding-top: 2rem; }
+  .step-num {
+    position: absolute;
+    top: -1.1rem;
+    left: 1.25rem;
+    width: 2.4rem;
+    height: 2.4rem;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    background: var(--color-accent);
+    border: 2px solid var(--color-text);
+    font-family: var(--font-heading);
+    font-weight: 700;
+  }
+  .step :global(.step-icon) { color: var(--color-primary); margin-bottom: 0.75rem; }
+  .step p { color: var(--color-muted); margin: 0; }
+
+  .categories-section { background: var(--color-surface); border-block: 2px solid var(--color-text); }
+  .section-head { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 1rem; margin-bottom: 2rem; }
+  .section-head h2 { margin: 0; }
+  .cat-grid {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: 1rem;
+  }
+  .cat-card {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    padding: 1.25rem;
+    border: 2px solid var(--color-text);
+    border-radius: var(--radius);
+    background: var(--color-bg);
+    color: var(--color-text);
+    text-decoration: none;
+    transition: transform var(--dur) var(--ease-out), box-shadow var(--dur) var(--ease-out), background-color var(--dur) var(--ease-out);
+  }
+  .cat-card:hover { transform: translate(-3px, -3px); box-shadow: var(--shadow-block); background: var(--color-accent-soft); }
+  .cat-icon {
+    display: grid;
+    place-items: center;
+    width: 48px;
+    height: 48px;
+    border-radius: 12px;
+    background: var(--color-primary);
+    color: #fff;
+    margin-bottom: 0.5rem;
+  }
+  .cat-name { font-family: var(--font-heading); font-weight: 600; font-size: 1.1rem; }
+  .cat-blurb { color: var(--color-muted); font-size: 0.95rem; }
+  .cat-count { margin-top: auto; padding-top: 0.5rem; font-weight: 700; font-size: 0.875rem; color: var(--color-primary); }
+
+  .cta-band {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    gap: 2rem;
+    padding: clamp(1.75rem, 4vw, 2.75rem);
+    background: var(--color-primary);
+    color: #fff;
+    border: 2px solid var(--color-text);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-block);
+  }
+  .cta-band h2 { color: #fff; font-size: clamp(1.4rem, 2.6vw, 1.9rem); }
+  .cta-band p { color: #dbeafe; margin: 0; max-width: 55ch; }
+  .cta-icons { display: flex; gap: 0.5rem; color: var(--color-accent); }
+
+  @media (max-width: 900px) {
+    .hero-inner { grid-template-columns: 1fr; gap: 2rem; }
+    .hero-visual { order: -1; width: min(100%, 320px); padding-bottom: 3.5rem; }
+    .hero::after { background: rgb(244 244 242 / 0.8); }
+    .steps { grid-template-columns: 1fr; gap: 2rem; }
+    .cta-band { grid-template-columns: 1fr; text-align: left; }
+  }
+  @media (max-width: 480px) {
+    .hero-visual { width: 220px; padding: 0; }
+    .sticky-note, .block-blue { display: none; }
+    .hero-actions .btn { width: 100%; }
+  }
+</style>

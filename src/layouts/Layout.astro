@@ -1,0 +1,238 @@
+---
+import '../styles/global.css';
+import { Image } from 'astro:assets';
+import Icon from '../components/Icon.astro';
+import logo from '../assets/logo.png';
+import { site } from '../data/site';
+
+interface Props {
+  title?: string;
+  description?: string;
+}
+
+const { title, description = site.tagline } = Astro.props;
+const pageTitle = title ? `${title} | ${site.name}` : site.name;
+const path = Astro.url.pathname.replace(/\/$/, '') || '/';
+
+const nav = [
+  { href: '/', label: 'Home' },
+  { href: '/price-list', label: 'Price List' },
+  { href: '/quote', label: 'My Quote' },
+  { href: '/contact', label: 'Contact' },
+];
+const year = new Date().getFullYear();
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content={description} />
+    <meta name="theme-color" content="#1e3a8a" />
+    <link rel="icon" type="image/png" href="/favicon.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Nunito+Sans:wght@400;600;700&family=Rubik:wght@500;600;700&display=swap"
+    />
+    <meta property="og:title" content={pageTitle} />
+    <meta property="og:description" content={description} />
+    <title>{pageTitle}</title>
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to main content</a>
+
+    <header class="site-header">
+      <div class="container header-inner">
+        <a class="brand" href="/" aria-label={`${site.name}, home`}>
+          <Image src={logo} alt="" class="brand-logo" width={56} densities={[1, 2]} loading="eager" />
+          <span class="brand-text">
+            <strong>T&amp;D</strong>
+            <span>School &amp; Office Supplies</span>
+          </span>
+        </a>
+
+        <button class="icon-btn menu-toggle" type="button" aria-expanded="false" aria-controls="site-nav" aria-label="Open menu">
+          <Icon name="menu" size={24} />
+        </button>
+
+        <nav id="site-nav" class="site-nav" aria-label="Main">
+          <ul>
+            {
+              nav.map((item) => (
+                <li>
+                  <a href={item.href} aria-current={path === item.href ? 'page' : undefined}>
+                    {item.label}
+                    {item.href === '/quote' && <span class="cart-badge" data-cart-count hidden>0</span>}
+                  </a>
+                </li>
+              ))
+            }
+          </ul>
+        </nav>
+      </div>
+    </header>
+
+    <main id="main" tabindex="-1">
+      <slot />
+    </main>
+
+    <footer class="site-footer">
+      <div class="container footer-inner">
+        <div>
+          <p class="footer-brand">{site.name}</p>
+          <p class="footer-tag">{site.tagline}</p>
+        </div>
+        <div class="footer-links">
+          <a href="/price-list">Price List</a>
+          <a href="/quote">My Quote</a>
+          <a href="/contact">Contact</a>
+          <a href={site.facebookUrl} target="_blank" rel="noopener">Facebook <span class="visually-hidden">(opens in a new tab)</span></a>
+        </div>
+      </div>
+      <div class="container footer-bottom">
+        <small>&copy; {year} {site.name}. Prices are subject to change; your final price is confirmed on Messenger.</small>
+      </div>
+    </footer>
+
+    <script>
+      import { onCartChange, getTotals } from '../scripts/cart';
+
+      // Cart count badge in the nav
+      const badges = document.querySelectorAll<HTMLElement>('[data-cart-count]');
+      onCartChange(() => {
+        const { count } = getTotals();
+        badges.forEach((b) => {
+          b.textContent = count > 99 ? '99+' : String(count);
+          b.hidden = count === 0;
+          b.setAttribute('aria-label', `${count} items`);
+        });
+      });
+
+      // Mobile menu
+      const toggle = document.querySelector<HTMLButtonElement>('.menu-toggle')!;
+      const navEl = document.getElementById('site-nav')!;
+      toggle.addEventListener('click', () => {
+        const open = toggle.getAttribute('aria-expanded') !== 'true';
+        toggle.setAttribute('aria-expanded', String(open));
+        toggle.setAttribute('aria-label', open ? 'Close menu' : 'Open menu');
+        navEl.classList.toggle('open', open);
+      });
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && navEl.classList.contains('open')) {
+          navEl.classList.remove('open');
+          toggle.setAttribute('aria-expanded', 'false');
+          toggle.focus();
+        }
+      });
+    </script>
+  </body>
+</html>
+
+<style>
+  .site-header {
+    position: sticky;
+    top: 0;
+    z-index: var(--z-header);
+    background: rgb(255 255 255 / 0.95);
+    backdrop-filter: saturate(1.4) blur(8px);
+    border-bottom: 2px solid var(--color-text);
+  }
+  .header-inner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    min-height: var(--header-h);
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    text-decoration: none;
+    color: var(--color-text);
+  }
+  .brand-logo { width: 56px; height: auto; }
+  .brand-text { display: grid; line-height: 1.1; }
+  .brand-text strong { font-family: var(--font-heading); font-size: 1.15rem; }
+  .brand-text span { font-size: 0.8rem; color: var(--color-muted); font-weight: 600; }
+
+  .site-nav ul {
+    display: flex;
+    gap: 0.25rem;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .site-nav a {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    min-height: 44px;
+    padding: 0.5rem 0.9rem;
+    border-radius: 999px;
+    color: var(--color-text);
+    font-family: var(--font-heading);
+    font-weight: 500;
+    text-decoration: none;
+    transition: background-color var(--dur) var(--ease-out);
+  }
+  .site-nav a:hover { background: var(--color-accent-soft); }
+  .site-nav a[aria-current='page'] { background: var(--color-text); color: #fff; }
+
+  .cart-badge {
+    min-width: 1.4rem;
+    height: 1.4rem;
+    padding: 0 0.35rem;
+    display: inline-grid;
+    place-items: center;
+    border-radius: 999px;
+    background: var(--color-accent);
+    color: var(--color-text);
+    font-size: 0.75rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+  .cart-badge[hidden] { display: none; }
+
+  .menu-toggle { display: none; color: var(--color-text); }
+
+  @media (max-width: 767px) {
+    .menu-toggle { display: inline-grid; }
+    .site-nav {
+      position: absolute;
+      inset: 100% 0 auto 0;
+      background: var(--color-surface);
+      border-bottom: 2px solid var(--color-text);
+      padding: 0.5rem 1rem 1rem;
+      display: none;
+    }
+    .site-nav.open { display: block; }
+    .site-nav ul { flex-direction: column; }
+    .site-nav a { width: 100%; padding-inline: 1rem; }
+  }
+
+  main { flex: 1; outline: none; }
+
+  .site-footer {
+    background: var(--color-text);
+    color: #cbd5e1;
+    padding-block: 2.5rem 1.5rem;
+    margin-top: auto;
+  }
+  .footer-inner {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 1.5rem;
+  }
+  .footer-brand { font-family: var(--font-heading); font-weight: 700; color: #fff; font-size: 1.1rem; margin-bottom: 0.25rem; }
+  .footer-tag { max-width: 42ch; }
+  .footer-links { display: flex; flex-wrap: wrap; gap: 0.25rem 1.25rem; align-items: flex-start; }
+  .footer-links a { color: #fff; text-decoration: none; min-height: 44px; display: inline-flex; align-items: center; }
+  .footer-links a:hover { color: var(--color-accent); text-decoration: underline; }
+  .footer-bottom { border-top: 1px solid #334155; margin-top: 1.5rem; padding-top: 1rem; }
+</style>

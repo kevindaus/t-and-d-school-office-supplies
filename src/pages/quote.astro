@@ -1,0 +1,391 @@
+---
+import Layout from '../layouts/Layout.astro';
+import Icon from '../components/Icon.astro';
+import { site } from '../data/site';
+---
+
+<Layout title="My Quote" description="Review your list of school and office supplies and send it to us on Messenger.">
+  <section class="page-head ruled">
+    <div class="container head-inner">
+      <span class="eyebrow">Step 2 of 2</span>
+      <h1>Your quote</h1>
+      <p class="lead">Check your items and quantities, then send the list to us on Messenger. We'll reply to confirm stock and the final price.</p>
+    </div>
+  </section>
+
+  <div class="container quote-wrap">
+    <!-- Empty state -->
+    <div class="empty" id="quote-empty" hidden>
+      <Icon name="clipboard-list" size={44} />
+      <h2>Your quote list is empty</h2>
+      <p>Add items from the price list to build your quote.</p>
+      <a class="btn btn-primary" href="/price-list">Browse price list <Icon name="arrow-right" size={18} /></a>
+    </div>
+
+    <!-- Quote -->
+    <div class="quote-grid" id="quote-content" hidden>
+      <section class="quote-sheet card" aria-labelledby="items-title">
+        <div class="sheet-head">
+          <h2 id="items-title">Items <span class="count" data-count></span></h2>
+          <a class="btn btn-ghost" href="/price-list"><Icon name="plus" size={18} /> Add more</a>
+        </div>
+
+        <div class="table-wrap">
+          <table class="quote-table">
+            <thead>
+              <tr>
+                <th scope="col">Item</th>
+                <th scope="col" class="num">Unit price</th>
+                <th scope="col" class="qty-col">Qty</th>
+                <th scope="col" class="num">Subtotal</th>
+                <th scope="col"><span class="visually-hidden">Remove</span></th>
+              </tr>
+            </thead>
+            <tbody id="quote-lines"></tbody>
+            <tfoot>
+              <tr>
+                <th scope="row" colspan="3">Estimated total</th>
+                <td class="num price total" data-total></td>
+                <td></td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+
+        <p class="note">Prices are estimates from our price list. Final pricing and availability are confirmed on Messenger.</p>
+
+        <div class="clear-row">
+          <button type="button" class="btn btn-ghost danger-text" id="clear-all">
+            <Icon name="trash" size={18} /> Clear list
+          </button>
+          <span class="undo" id="undo-wrap" hidden aria-live="polite">
+            List cleared. <button type="button" class="link-btn" id="undo">Undo</button>
+          </span>
+        </div>
+      </section>
+
+      <aside class="send card" aria-labelledby="send-title">
+        <h2 id="send-title">Send your quote</h2>
+        <p class="send-sub">Optional details to help us reply faster:</p>
+
+        <form id="details" class="fields" novalidate>
+          <div class="field">
+            <label for="q-name">Your name</label>
+            <input id="q-name" name="name" class="input" type="text" autocomplete="name" />
+          </div>
+          <div class="field">
+            <label for="q-contact">Contact number</label>
+            <input id="q-contact" name="contact" class="input" type="tel" autocomplete="tel" inputmode="tel" />
+          </div>
+          <div class="field">
+            <label for="q-notes">Notes</label>
+            <textarea id="q-notes" name="notes" class="input" rows="3"></textarea>
+            <span class="hint">For example, pickup or delivery, or a date you need it by.</span>
+          </div>
+        </form>
+
+        <div class="send-total">
+          <span>Estimated total</span>
+          <span class="price" data-total></span>
+        </div>
+
+        <a
+          id="send-messenger"
+          class="btn btn-messenger btn-lg btn-block"
+          href={site.messengerUrl}
+          target="_blank"
+          rel="noopener"
+        >
+          <Icon name="message-circle" /> Send via Messenger
+          <span class="visually-hidden">(opens in a new tab)</span>
+        </a>
+        <button type="button" class="btn btn-outline btn-block" id="copy-quote">
+          <Icon name="copy" size={18} /> <span>Copy quote text</span>
+        </button>
+
+        <p class="send-status" id="send-status" role="status" aria-live="polite"></p>
+
+        <p class="help">
+          We copy your quote when you tap <strong>Send via Messenger</strong>. If the message box in Messenger is empty, paste it (long-press and choose Paste, or press Ctrl/Cmd+V) and send.
+        </p>
+
+        <details class="preview">
+          <summary>Preview message</summary>
+          <pre id="message-preview"></pre>
+        </details>
+      </aside>
+    </div>
+  </div>
+</Layout>
+
+<script>
+  import { site } from '../data/site';
+  import {
+    bindLineControls,
+    clearCart,
+    escapeHtml,
+    getCart,
+    getTotals,
+    onCartChange,
+    peso,
+    removeBtnHtml,
+    setQty,
+    stepperHtml,
+    type Cart,
+  } from '../scripts/cart';
+
+  const empty = document.getElementById('quote-empty')!;
+  const content = document.getElementById('quote-content')!;
+  const tbody = document.getElementById('quote-lines')!;
+  const countEl = document.querySelector('[data-count]')!;
+  const totals = document.querySelectorAll('[data-total]');
+  const form = document.getElementById('details') as HTMLFormElement;
+  const sendLink = document.getElementById('send-messenger') as HTMLAnchorElement;
+  const copyBtn = document.getElementById('copy-quote') as HTMLButtonElement;
+  const status = document.getElementById('send-status')!;
+  const preview = document.getElementById('message-preview')!;
+  const undoWrap = document.getElementById('undo-wrap')!;
+  let lastCleared: Cart | null = null;
+
+  // Remember the optional details for this visit
+  const DETAILS_KEY = 'td-quote-details';
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(DETAILS_KEY) || '{}');
+    for (const [k, v] of Object.entries(saved)) {
+      const el = form.elements.namedItem(k) as HTMLInputElement | null;
+      if (el && typeof v === 'string') el.value = v;
+    }
+  } catch {}
+
+  function details() {
+    const data = new FormData(form);
+    return {
+      name: String(data.get('name') || '').trim(),
+      contact: String(data.get('contact') || '').trim(),
+      notes: String(data.get('notes') || '').trim(),
+    };
+  }
+
+  function buildMessage() {
+    const { lines, total } = getTotals();
+    const d = details();
+    const out = [`Hi ${site.name}! I'd like to request a quote for the following:`, ''];
+    lines.forEach((l, i) => {
+      out.push(`${i + 1}. ${l.product.name}: ${l.qty} ${l.product.unit} × ${peso.format(l.product.price)} = ${peso.format(l.subtotal)}`);
+    });
+    out.push('', `Estimated total: ${peso.format(total)}`);
+    if (d.name || d.contact || d.notes) out.push('');
+    if (d.name) out.push(`Name: ${d.name}`);
+    if (d.contact) out.push(`Contact: ${d.contact}`);
+    if (d.notes) out.push(`Notes: ${d.notes}`);
+    out.push('', 'Thank you!');
+    return out.join('\n');
+  }
+
+  function updateMessage() {
+    const msg = buildMessage();
+    preview.textContent = msg;
+    sendLink.href = `${site.messengerUrl}?text=${encodeURIComponent(msg)}`;
+  }
+
+  function render() {
+    const { lines, count, total } = getTotals();
+    const hasItems = lines.length > 0;
+    empty.hidden = hasItems || !!lastCleared;
+    content.hidden = !hasItems && !lastCleared;
+    if (!hasItems && lastCleared) {
+      // Keep the sheet visible briefly so "Undo" can be used
+      tbody.innerHTML = `<tr><td colspan="5" class="cleared">Your list was cleared.</td></tr>`;
+    } else {
+      tbody.innerHTML = lines
+        .map(
+          (l) => `<tr>
+            <td data-label="Item"><span class="item-name">${escapeHtml(l.product.name)}</span><span class="item-unit">per ${escapeHtml(l.product.unit)}</span></td>
+            <td data-label="Unit price" class="num price">${peso.format(l.product.price)}</td>
+            <td data-label="Qty" class="qty-col">${stepperHtml(l)}</td>
+            <td data-label="Subtotal" class="num price">${peso.format(l.subtotal)}</td>
+            <td class="remove-col">${removeBtnHtml(l)}</td>
+          </tr>`,
+        )
+        .join('');
+    }
+    countEl.textContent = `(${count})`;
+    totals.forEach((t) => (t.textContent = peso.format(total)));
+    sendLink.setAttribute('aria-disabled', String(!hasItems));
+    copyBtn.disabled = !hasItems;
+    updateMessage();
+  }
+
+  onCartChange(render);
+  bindLineControls(tbody);
+
+  form.addEventListener('input', () => {
+    sessionStorage.setItem(DETAILS_KEY, JSON.stringify(details()));
+    updateMessage();
+  });
+
+  async function copyMessage() {
+    const msg = buildMessage();
+    try {
+      await navigator.clipboard.writeText(msg);
+      return true;
+    } catch {
+      // Fallback for browsers without the async clipboard API
+      const ta = document.createElement('textarea');
+      ta.value = msg;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand('copy');
+      ta.remove();
+      return ok;
+    }
+  }
+
+  sendLink.addEventListener('click', (e) => {
+    if (getTotals().count === 0) {
+      e.preventDefault();
+      return;
+    }
+    updateMessage(); // make sure href has the latest text before the browser follows it
+    copyMessage().then((ok) => {
+      status.textContent = ok
+        ? 'Quote copied. Messenger is opening in a new tab. Paste the quote there if the message box is empty.'
+        : 'Messenger is opening in a new tab. Use "Preview message" below to copy your quote.';
+    });
+  });
+
+  copyBtn.addEventListener('click', async () => {
+    const ok = await copyMessage();
+    const label = copyBtn.querySelector('span')!;
+    label.textContent = ok ? 'Copied!' : 'Copy failed: use the preview';
+    status.textContent = ok ? 'Quote text copied to clipboard.' : '';
+    setTimeout(() => (label.textContent = 'Copy quote text'), 2000);
+  });
+
+  // Clear with undo
+  let undoTimer: number | undefined;
+  document.getElementById('clear-all')!.addEventListener('click', () => {
+    lastCleared = getCart();
+    clearCart();
+    undoWrap.hidden = false;
+    clearTimeout(undoTimer);
+    undoTimer = window.setTimeout(() => {
+      lastCleared = null;
+      undoWrap.hidden = true;
+      render();
+    }, 6000);
+  });
+  document.getElementById('undo')!.addEventListener('click', () => {
+    if (!lastCleared) return;
+    const restore = lastCleared;
+    lastCleared = null;
+    clearTimeout(undoTimer);
+    undoWrap.hidden = true;
+    Object.entries(restore).forEach(([id, qty]) => setQty(id, qty));
+  });
+</script>
+
+<style>
+  .page-head { border-bottom: 2px solid var(--color-text); }
+  .head-inner { padding: clamp(2.5rem, 6vw, 4rem) 0 clamp(2rem, 4vw, 3rem) clamp(2.5rem, 5vw, 3.5rem); }
+  .head-inner h1 { margin-bottom: 0.5rem; }
+
+  .quote-wrap { padding-block: 2.5rem 4rem; }
+  .quote-grid { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 2rem; align-items: start; }
+  .quote-grid[hidden], .empty[hidden] { display: none; }
+
+  .sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1rem; }
+  .sheet-head h2 { margin: 0; font-size: 1.5rem; }
+  .count { color: var(--color-muted); font-weight: 500; }
+
+  .table-wrap { overflow-x: auto; }
+  .quote-table { width: 100%; border-collapse: collapse; }
+  .quote-table th, .quote-table :global(td) { padding: 0.75rem 0.5rem; text-align: left; vertical-align: middle; }
+  .quote-table thead th {
+    font-size: 0.8rem;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--color-muted);
+    border-bottom: 2px solid var(--color-text);
+  }
+  .quote-table :global(tbody tr) { border-bottom: 1px solid var(--color-border); }
+  .quote-table :global(.num) { text-align: right; }
+  .quote-table :global(.qty-col) { text-align: center; }
+  .quote-table :global(.remove-col) { width: 52px; text-align: right; }
+  .quote-table :global(.item-name) { display: block; font-weight: 700; }
+  .quote-table :global(.item-unit) { display: block; font-size: 0.875rem; color: var(--color-muted); }
+  .quote-table :global(.cleared) { text-align: center; color: var(--color-muted); padding-block: 2rem; }
+  .quote-table tfoot th, .quote-table tfoot td { padding-top: 1rem; font-family: var(--font-heading); font-size: 1.2rem; font-weight: 700; }
+  .quote-table tfoot th { text-align: right; }
+
+  .note { margin: 1rem 0 0; font-size: 0.9rem; color: var(--color-muted); }
+  .clear-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; margin-top: 0.75rem; }
+  .danger-text { color: var(--color-danger); }
+  .danger-text:hover { background: #fee2e2; color: var(--color-danger); }
+  .undo[hidden] { display: none; }
+  .link-btn {
+    border: 0;
+    background: none;
+    padding: 0.5rem;
+    min-height: 44px;
+    color: var(--color-primary);
+    font-weight: 700;
+    text-decoration: underline;
+  }
+
+  .send { position: sticky; top: calc(var(--header-h) + 1.5rem); display: grid; gap: 0.85rem; }
+  .send h2 { margin: 0; font-size: 1.4rem; }
+  .send-sub { margin: 0; color: var(--color-muted); }
+  .fields { display: grid; gap: 0.85rem; }
+  .send-total {
+    display: flex;
+    justify-content: space-between;
+    padding: 0.85rem 1rem;
+    background: var(--color-accent-soft);
+    border-radius: var(--radius-sm);
+    font-weight: 700;
+    font-size: 1.1rem;
+  }
+  .send-status { margin: 0; color: var(--color-success); font-weight: 700; min-height: 0; }
+  .send-status:empty { display: none; }
+  .help { margin: 0; font-size: 0.9rem; color: var(--color-muted); }
+  .preview summary { cursor: pointer; font-weight: 700; min-height: 44px; display: flex; align-items: center; }
+  .preview pre {
+    margin: 0.5rem 0 0;
+    padding: 0.85rem;
+    max-height: 260px;
+    overflow: auto;
+    white-space: pre-wrap;
+    word-break: break-word;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.85rem;
+    background: var(--color-bg);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    user-select: all;
+  }
+
+  @media (max-width: 960px) {
+    .quote-grid { grid-template-columns: 1fr; }
+    .send { position: static; }
+  }
+
+  /* Stack table rows into cards on small screens */
+  @media (max-width: 640px) {
+    .quote-table thead { display: none; }
+    .quote-table, .quote-table :global(tbody), .quote-table :global(tr), .quote-table :global(td), .quote-table tfoot { display: block; width: 100%; }
+    .quote-table :global(tbody tr) { position: relative; padding: 0.75rem 0; }
+    .quote-table :global(td) { padding: 0.3rem 0; text-align: left !important; }
+    .quote-table :global(td[data-label='Unit price']),
+    .quote-table :global(td[data-label='Subtotal']) { display: flex; justify-content: space-between; }
+    .quote-table :global(td[data-label='Unit price'])::before,
+    .quote-table :global(td[data-label='Subtotal'])::before { content: attr(data-label); color: var(--color-muted); font-weight: 400; }
+    .quote-table :global(td[data-label='Item']) { padding-right: 52px; }
+    .quote-table :global(.remove-col) { position: absolute; top: 0.6rem; right: 0; width: auto; padding: 0; }
+    .quote-table tfoot tr { display: flex; justify-content: space-between; }
+    .quote-table tfoot th, .quote-table tfoot td { display: block; width: auto; }
+  }
+</style>
